@@ -44,3 +44,5 @@ The build writes two packages to `web-ext-artifacts/`:
 
 To build just one package, run `npm run build:github` or `npm run build:thunderbird`. Install the GitHub variant from `web-ext-artifacts/date_detector-github.xpi`.
 Note that if you install this way, you need to manually update the repository, rebuild the extension and reload it in Thunderbird in order to update it.
+
+For review, submit the source archive alongside `date_detector-thunderbird.xpi`. The build bundles `chrono-node` from the locked npm dependency; no external source symlinks are required. Packaging uses JSZip directly and does not require `web-ext`. Run `npm audit` before submitting to check the build dependencies.

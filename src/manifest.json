@@ -2,13 +2,13 @@
   "manifest_version": 3,
   "name": "Date detector",
   "description": "Detect dates in emails and create event easily.",
-  "version": "0.0.17",
+  "version": "0.0.18",
   "author": "Corentin Cadiou",
   "browser_specific_settings": {
     "gecko": {
       "id": "data-detection@cphyc.me",
       "strict_min_version": "128.0",
-      "strict_max_version": "160.0"
+      "strict_max_version": "161.0"
     }
   },
   "permissions": [
