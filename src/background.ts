@@ -10,6 +10,17 @@ function logError(action: string, error: unknown): void {
     console.error(`[date-detector] ${action}`, error);
 }
 
+browser.messageDisplayAction.onClicked.addListener(async (tab) => {
+    if (typeof tab.id !== "number") {
+        return;
+    }
+    try {
+        await browser.tabs.sendMessage(tab.id, { command: "toggleDateDetection" });
+    } catch (error) {
+        logError("Could not toggle date detection for this message", error);
+    }
+});
+
 async function injectIntoDisplayedMessages(): Promise<void> {
     const tabs = await browser.tabs.query({});
     for (const tab of tabs) {
@@ -120,10 +131,25 @@ interface CreateEventCommand {
     };
 }
 
-type BackgroundCommand = GetEmailDetailsCommand | CreateEventCommand;
+interface DetectionStateCommand {
+    command: "dateDetectionState";
+    enabled: boolean;
+}
+
+type BackgroundCommand = GetEmailDetailsCommand | CreateEventCommand | DetectionStateCommand;
 
 async function doHandleCommand(message: BackgroundCommand, sender: MessageSender): Promise<unknown> {
     switch (message.command) {
+        case "dateDetectionState": {
+            if (typeof sender.tab?.id === "number") {
+                return browser.messageDisplayAction.setBadgeText({
+                    tabId: sender.tab.id,
+                    text: message.enabled ? "" : "Off",
+                });
+            }
+            return undefined;
+        }
+
         case "getEmailDetails": {
             if (typeof sender.tab?.id !== "number") {
                 throw new Error("Email details requested outside a message tab");
@@ -154,6 +180,9 @@ function isBackgroundCommand(message: unknown): message is BackgroundCommand {
     }
     if (message.command === "getEmailDetails") {
         return true;
+    }
+    if (message.command === "dateDetectionState") {
+        return "enabled" in message && typeof message.enabled === "boolean";
     }
     if (message.command !== "createNewEventWindow" || !("data" in message)) {
         return false;

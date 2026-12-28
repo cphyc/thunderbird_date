@@ -21,6 +21,11 @@
       "background.js"
     ]
   },
+  "message_display_action": {
+    "default_icon": "icons/icon.svg",
+    "default_label": "Date detector",
+    "default_title": "Toggle date detection for this message"
+  },
   "options_ui": {
     "page": "options.html",
     "open_in_tab": true
