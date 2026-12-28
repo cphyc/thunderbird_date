@@ -84,8 +84,9 @@ function linkifyDates(
     referenceDate: Date,
     timezoneOffset?: number | null,
     languages: LanguageCode[] = defaultLanguages,
-): void {
+): () => void {
     const document = root.ownerDocument;
+    const links: HTMLElement[] = [];
     const walker = document.createTreeWalker(
         root,
         document.defaultView?.NodeFilter.SHOW_TEXT ?? 4,
@@ -103,6 +104,8 @@ function linkifyDates(
         }
     }
 
+    // Finish parsing before changing the message so a failed parse leaves no partial links.
+    const replacements: [Text, DocumentFragment][] = [];
     for (const textNode of textNodes) {
         const text = textNode.nodeValue;
         if (!text) {
@@ -129,12 +132,30 @@ function linkifyDates(
                 end: match.end ? match.end.date().toJSON() : null,
             });
             fragment.appendChild(abbr);
+            links.push(abbr);
             cursor = match.index + match.text.length;
         }
 
         fragment.appendChild(document.createTextNode(text.slice(cursor)));
-        textNode.parentNode?.replaceChild(fragment, textNode);
+        replacements.push([textNode, fragment]);
     }
+    for (const [textNode, fragment] of replacements) {
+        textNode.replaceWith(fragment);
+    }
+
+    // Only unwrap elements we created. Keep the message's own markup intact.
+    return () => {
+        const parents = new Set<Node>();
+        for (const link of links) {
+            if (link.parentNode) {
+                parents.add(link.parentNode);
+                link.replaceWith(...link.childNodes);
+            }
+        }
+        for (const parent of parents) {
+            parent.normalize();
+        }
+    };
 }
 
 interface EmailDetails {

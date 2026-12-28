@@ -1,5 +1,6 @@
 const assert = require("assert");
 const fs = require("fs");
+const { createRequire } = require("module");
 const path = require("path");
 const vm = require("vm");
 const { JSDOM } = require("jsdom");
@@ -16,6 +17,10 @@ const referenceDate = new Date("2025-01-01T12:00:00Z");
 
 function loadBackground(browser) {
     const listeners = {};
+    browser.messageDisplayAction = {
+        onClicked: { addListener: (listener) => { listeners.toggle = listener; } },
+        setBadgeText: async ({ tabId, text }) => { listeners.badge = { tabId, text }; },
+    };
     browser.runtime.onInstalled = { addListener: (listener) => { listeners.installed = listener; } };
     browser.runtime.onStartup = { addListener: (listener) => { listeners.startup = listener; } };
     const context = {
@@ -32,6 +37,37 @@ function loadBackground(browser) {
     return listeners;
 }
 
+function displayMessage(settings = {}) {
+    const { window } = new JSDOM(
+        '<p>Meet on <strong>March 15, 2025</strong> at noon.</p>' +
+        '<a href="https://example.com/">Tomorrow</a><abbr class="_dateDetectorClickClass">GMT</abbr>',
+    );
+    const commands = [];
+    const listeners = [];
+    const filename = path.join(__dirname, "../.build/change_message.js");
+    const script = fs.readFileSync(filename, "utf8");
+    const browser = {
+        storage: { local: { get: async () => settings } },
+        runtime: {
+            onMessage: { addListener: (listener) => listeners.push(listener) },
+            sendMessage: async (message) => {
+                commands.push(message);
+                if (message.command === "getEmailDetails") {
+                    return { subject: "Planning", date: referenceDate, senderTimezone: 120 };
+                }
+            },
+        },
+    };
+    const inject = () => vm.runInNewContext(script, {
+        window, document: window.document, browser, exports: {}, require: createRequire(filename),
+    });
+    inject();
+    return {
+        body: window.document.body, commands, inject, listeners,
+        toggle: () => listeners[0]({ command: "toggleDateDetection" }),
+    };
+}
+
 describe("date detection", () => {
     it("uses Thunderbird's Manifest V3 background scripts format", () => {
         const manifest = JSON.parse(
@@ -41,6 +77,58 @@ describe("date detection", () => {
         assert.strictEqual(manifest.manifest_version, 3);
         assert.deepStrictEqual(manifest.background.scripts, ["background.js"]);
         assert.strictEqual(manifest.background.service_worker, undefined);
+        assert.ok(manifest.message_display_action.default_title);
+        assert.strictEqual(manifest.message_display_action.default_popup, undefined);
+    });
+
+    it("routes toolbar clicks and the Off badge to the message tab", async () => {
+        const calls = [];
+        const listeners = loadBackground({
+            runtime: { onMessage: {} },
+            tabs: { sendMessage: async (id, message) => calls.push([id, message.command]) },
+        });
+        await listeners.toggle({});
+        await listeners.toggle({ id: 7 });
+        assert.deepStrictEqual(calls, [[7, "toggleDateDetection"]]);
+        for (const enabled of [false, true]) {
+            await listeners.message({ command: "dateDetectionState", enabled }, { tab: { id: 7 } });
+            assert.deepStrictEqual(listeners.badge, { tabId: 7, text: enabled ? "" : "Off" });
+        }
+    });
+
+    it("restores the original markup and only handles a date click once after toggling", async () => {
+        const { body, commands, inject, listeners, toggle } = displayMessage();
+        const original = body.innerHTML;
+        const anchor = body.querySelector("a");
+        inject();
+        assert.strictEqual(listeners.length, 1);
+        await new Promise(setImmediate);
+        assert.ok(body.querySelector("strong abbr"));
+        await toggle();
+        assert.strictEqual(body.innerHTML, original);
+        assert.strictEqual(body.querySelector("a"), anchor);
+        assert.strictEqual(commands.at(-1).enabled, false);
+        await toggle();
+        const links = body.querySelectorAll("strong abbr");
+        assert.strictEqual(links.length, 1);
+        links[0].click();
+        assert.strictEqual(commands.filter((c) => c.command === "createNewEventWindow").length, 1);
+    });
+
+    it("uses the saved default for each message and queues clicks during initialization", async () => {
+        const settings = { dateDetectionEnabledByDefault: false, dateDetectionLanguages: ["en"] };
+        const first = displayMessage(settings);
+        await Promise.all([first.toggle(), first.toggle(), first.toggle()]);
+        assert.ok(first.body.querySelector("strong abbr"));
+        assert.deepStrictEqual(
+            first.commands.filter((c) => c.command === "dateDetectionState").map((c) => c.enabled),
+            [false, true, false, true],
+        );
+        const next = displayMessage(settings);
+        await new Promise(setImmediate);
+        assert.strictEqual(next.body.querySelector("strong abbr"), null);
+        assert.deepStrictEqual(next.commands.map((c) => c.command), ["dateDetectionState"]);
+        assert.strictEqual(next.commands[0].enabled, false);
     });
 
     it("builds open-ended GitHub and bounded Thunderbird Add-ons manifests", () => {

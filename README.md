@@ -6,6 +6,10 @@ It requires Thunderbird 128 or later and uses Manifest V3.
 It relies on the great [awesome chrono library](https://github.com/wanasit/chrono) to detect dates and times in your emails.
 All date-detection languages supported by chrono-node are enabled by default. To select languages, open the Date detector preferences from Thunderbird's Add-ons Manager. Changes apply when opening messages after saving.
 
+Use **Date detector** in the message toolbar to turn date links off or back on for the current message.
+The button shows **Off** when detection is disabled. Each new message starts with your saved preference.
+To detect dates only on demand, uncheck **Detect dates automatically when opening a message** in the add-on preferences and save.
+
 # Installation
 
 ~Head to https://addons.thunderbird.net/en-GB/thunderbird/addon/date-detection/ and install the extension.~

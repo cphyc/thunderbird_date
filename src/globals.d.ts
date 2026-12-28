@@ -20,6 +20,13 @@ interface MessageDisplayScript {
 interface ThunderbirdBrowser {
     tabs: {
         query(queryInfo: object): Promise<Array<{ id?: number }>>;
+        sendMessage(tabId: number, message: unknown): Promise<unknown>;
+    };
+    messageDisplayAction: {
+        onClicked: {
+            addListener(listener: (tab: { id?: number }) => void | Promise<void>): void;
+        };
+        setBadgeText(details: { tabId: number; text: string }): Promise<void>;
     };
     messageDisplay: {
         getDisplayedMessages(tabId: number): Promise<{ messages: MessageHeader[] }>;
@@ -45,7 +52,7 @@ interface ThunderbirdBrowser {
     };
     storage: {
         local: {
-            get(key: string): Promise<Record<string, unknown>>;
+            get(key: string | string[]): Promise<Record<string, unknown>>;
             set(items: Record<string, unknown>): Promise<void>;
         };
     };
